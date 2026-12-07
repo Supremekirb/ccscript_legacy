@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <cmath>
 
 #include "anchor.h"
 #include "ast.h"
@@ -242,6 +243,7 @@ void ByteChunk::TranslateReferences(ByteChunk& destination,
 
 	// List of references that need to be included in the substring:
 	vector<Reference> needed_refs = GetReferencesInRange(start, len);
+	vector<MathReference> needed_mathrefs = GetMathReferencesInRange(start, len);
 
 	// Map of translated anchors:
 	typedef map<Anchor*, Anchor*> trans_map;
@@ -318,6 +320,37 @@ void ByteChunk::TranslateReferences(ByteChunk& destination,
 		// Add the reference
 		destination.AddReference(r.location + start - offset, r.offset, r.length, r.target);
 	}
+	
+	for(vector<MathReference>::const_iterator it = needed_mathrefs.begin();
+		it != needed_mathrefs.end(); ++it)
+	{
+		MathReference r(*it);
+
+		// No anchor-shifting logic needed for MathReferences... I think
+		// (each side of the operation is evaluated on its own, then int'd and added, so...)
+		// TODO: is this true or do we have problems
+		
+		// the offset of the reference within the specified range
+		r.location -= start;
+
+		// the positions of the first and last bytes of the reference
+		int refstart = r.location + r.offset;
+		int refend = r.location + r.offset + r.length - 1;
+
+		// If part of the reference falls outside the range, we need to adjust its bounds
+		if(refstart < 0 || refend >= (signed)len)
+		{
+			// how many bytes were cut off at the beginning?
+			r.offset = -(std::min(r.location, 0));
+			// how many bytes were cut off at the end?
+			int overflow = std::max(0, refend - (signed)(len - 1));
+			// how many total bytes of the reference are left?
+			r.length = std::min(r.length, r.length - r.offset - overflow);
+		}
+
+		// Add the reference
+		destination.AddMathReference(r.location + start - offset, r.offset, r.length, r.left, r.right, r.op);
+	}
 }
 
 
@@ -340,6 +373,12 @@ void ByteChunk::AddReference(unsigned int location, int offset, int length, Anch
 	r.offset = offset;
 	r.length = length;
 	refs.push_back(r);
+}
+
+void ByteChunk::AddMathReference(unsigned int location, int offset, int length, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op)
+{
+    MathReference r(location, offset, length, left, right, op);
+    mathrefs.push_back(r);
 }
 
 //
@@ -397,6 +436,22 @@ vector<ByteChunk::Reference> ByteChunk::GetReferencesInRange(unsigned int start,
 	return results;
 }
 
+vector<ByteChunk::MathReference> ByteChunk::GetMathReferencesInRange(unsigned int start, unsigned int size) const
+{
+    vector <MathReference> results;
+    if(size == 0)
+        return results;
+
+    vector<MathReference>::const_iterator it;
+    for(it = mathrefs.begin(); it != mathrefs.end(); ++it) {
+		int refstart = it->location + it->offset;
+		int refend = it->location + it->offset + it->length - 1;
+		if(refstart < (signed)(start + size) && refend >= (signed)start)
+			results.push_back(*it);
+	}
+	return results;
+}
+
 
 //
 // Sets a base address for the anchors contained in the string, and updates
@@ -417,7 +472,7 @@ void ByteChunk::SetBaseAddress(unsigned int adr)
 
 
 //
-// Writes the final addresses of all label references into the chunk.
+// Writes the final addresses of all label references and math stuff into the chunk.
 // Do not call until all label addresses have been computed. :-)
 //
 void ByteChunk::ResolveReferences()
@@ -433,6 +488,73 @@ void ByteChunk::ResolveReferences()
 
 			for(int j = offset; j < offset + count; ++j)
 				bytes.at(loc + j) = (adr >> (j*8)) & 255;
+		}
+		
+		for(unsigned int i = 0; i < mathrefs.size(); ++i) {
+            // Get the target addresses/vals
+            // Math is done in 32-bits
+            // TODO: signedness
+            int leftval;
+            int rightval;
+            String* chunk;
+            chunk = mathrefs[i].left;
+            chunk->ResolveReferences();
+            leftval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
+            chunk = mathrefs[i].right;
+            chunk->ResolveReferences();
+            rightval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
+            
+            unsigned int val;
+            switch (mathrefs[i].op) {
+                case (MathExpr::add):
+                    val = leftval + rightval;
+                    break;
+                case (MathExpr::sub):
+                    val = leftval - rightval;
+                    break;
+                case (MathExpr::mul):
+                    val = leftval * rightval;
+                    break;
+                case (MathExpr::div):
+                    if (rightval == 0) throw Exception("Attempted zero-division");
+                    val = leftval / rightval;
+                    break;
+                case (MathExpr::exp):
+                    val = pow(leftval, rightval);
+                    break;
+                case (MathExpr::mod):
+                    if (rightval == 0) throw Exception("Attempted zero-modulo");
+                    val = leftval % rightval;
+                    break;
+                case (MathExpr::band):
+                    val = leftval & rightval;
+                    break;
+                case (MathExpr::bor):
+                    val = leftval | rightval;
+                    break;
+                case (MathExpr::bxor):
+                    val = leftval ^ rightval;
+                    break;
+                case (MathExpr::bnot):
+                    val = ~leftval;
+                    break;
+                case (MathExpr::lsh):
+                    val = leftval << rightval;
+                    break;
+                case (MathExpr::rsh):
+                    val = leftval >> rightval;
+                    break;
+                default:
+                    throw Exception("Invalid math operator");
+            }
+            
+    		// Write it to the reference location
+    		int loc = mathrefs[i].location;
+    		int offset = mathrefs[i].offset;
+    		int count = mathrefs[i].length;
+
+            for(int j = offset; j < offset + count; ++j)
+				bytes.at(loc + j) = (val >> (j*8)) & 255;
 		}
 	}
 	catch(...)

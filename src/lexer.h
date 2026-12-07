@@ -19,6 +19,8 @@ typedef enum {
 	rightbracket, period, colon, comma, equals,
 	importsym, insertbinsym,
 	countsym, setcountsym,
+	addsym, subsym, mulsym, divsym, expsym, modsym,
+	bandsym, borsym, bxorsym, bnotsym, lshsym, rshsym,
 	errorsym
 } symbol;
 

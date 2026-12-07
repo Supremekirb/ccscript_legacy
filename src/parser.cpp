@@ -314,14 +314,6 @@ Expression* Parser::expression()
 		}
 	}
 
-	// Block statements can be treated as expressiosn.
-	// But don't eat up the '{'! block-stmt wants it.
-	if(sym == leftbrace)
-	{
-		Block* b = dynamic_cast<Block*>(statement());
-		return new BlockExpr(last.line, b, error);
-	}
-
 	// Note that we don't 'accept()' the next symbol here because
 	// boundedexpr() needs it to figure out what kind of bounded
 	// expression to create.
@@ -330,6 +322,15 @@ Expression* Parser::expression()
 		return boundedexpr();
 	if(accept(insertbinsym))
 		return insertbinexpr();
+	if(accept(bnotsym)) {
+        // right-hand side is a dummy expression
+        // as this is a unary operation
+        // (hacky, but i dont want to create a new class for bitwise not)
+        Expression* operand = factor();
+        Expression* dummy = new IntLiteral(line, 0, error);
+        MathExpr* ex = new MathExpr(line, operand, dummy, MathExpr::bnot, error);
+        return ex;
+	}
 
 	int line = last.line;
 	Expression* exp1 = factor();
@@ -340,6 +341,52 @@ Expression* Parser::expression()
 	else if(accept(orsym)) {
 		Expression* exp2 = expression();
 		return new OrExpr(line, exp1, exp2, error);
+	}
+	// there's gotta be a better way ...
+	else if(accept(addsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::add, error);
+	}
+	else if(accept(subsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::sub, error);
+	}
+	// check exponent first just so we dont miss it
+	else if(accept(expsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::exp, error);
+	}
+	else if(accept(mulsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::mul, error);
+	}
+	else if(accept(divsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::div, error);
+	}
+	else if(accept(modsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::mod, error);
+	}
+	else if(accept(bandsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::band, error);
+	}
+	else if(accept(borsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::bor, error);
+	}
+	else if(accept(bxorsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::bxor, error);
+	}
+	else if(accept(lshsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::lsh, error);
+	}
+	else if(accept(rshsym)) {
+	    Expression* exp2 = factor();
+		return new MathExpr(line, exp1, exp2, MathExpr::rsh, error);
 	}
 	return exp1;
 }
@@ -469,8 +516,17 @@ Expression* Parser::factor() {
  *         | STRING_LITERAL
  *		   | ident ['(' ( expr ( ',' expr )* )? ')']
  *         | count-expr
+ *         | block-expr
  */
 Expression* Parser::primaryexpr() {
+    // Block statements can be treated as expressiosn.
+	// But don't eat up the '{'! block-stmt wants it.
+	if(sym == leftbrace)
+	{
+		Block* b = dynamic_cast<Block*>(statement());
+		return new BlockExpr(last.line, b, error);
+	}
+	
 	if(accept(countsym))
 		return countexpr();
 	if(accept(setcountsym))

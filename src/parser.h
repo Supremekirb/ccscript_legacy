@@ -17,6 +17,7 @@ class CountExpr;
 class CommandDef;
 class ConstDef;
 class VarDef;
+class MathExpr;
 
 /*
  * A simple recursive descent parser based on ccscript's LL(2) grammar.

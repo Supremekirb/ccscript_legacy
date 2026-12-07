@@ -34,6 +34,7 @@ typedef enum {
 	insertbinexpr,
 	romwritestmt,
 	countexpr,		// more duct tape! yay!
+	mathexpr,
 	ambiguousid,
 	errorexpr
 } nodetype;
@@ -839,4 +840,70 @@ public:
 	void PreTypecheck(SymbolTable* root, bool atroot);
 	void Run(SymbolTable* scope, EvalContext& context);
 	std::string ToString(const std::string& indent = "", bool s = false) const;
+};
+
+class MathExpr : public Expression
+{
+public:
+    enum MathOp
+    {
+        add,  // Add
+        sub,  // Subtract
+        mul,  // Multiply
+        div,  // Divide
+        exp,  // Exponent
+        mod,  // Modulo
+        band, // Bitwise-AND
+        bor,  // Bitwise-OR
+        bxor, // Bitwise-XOR
+        bnot, // Bitwise-NOT
+        lsh,  // Left shift
+        rsh,  // Right shift
+    };
+    MathOp op;
+private:
+    Expression* left;
+    Expression* right;
+public:
+    MathExpr(int line, Expression* left, Expression* right, MathOp op, ErrorReceiver* e = NULL) : Expression(line, e) {
+        this->left = left;
+        this->right = right;
+        this->op = op;
+    }
+    ~MathExpr() {
+        delete left; delete right;
+    }
+    nodetype GetType() const { return mathexpr; }
+
+    // TODO -- this is not implemented anywhere
+    // it's a job for the parser, but not sure how
+    int OperatorPrecedence() const {
+        switch (op) {
+            case exp:
+                return 0;
+            case mul:
+            case div:
+            case mod:
+                return 1;
+            case add:
+            case sub:
+                return 2;
+            case lsh:
+            case rsh:
+                return 3;
+            case band:
+                return 4;
+            case bxor:
+                return 5;
+            case bor:
+                return 6;
+            default:
+                return 9999;
+        }
+    }
+
+    // defined in ast.cpp
+    void PreTypecheck(SymbolTable* root, bool atroot);
+    Value Evaluate(SymbolTable* scope, EvalContext& context, bool asbool=false);
+    std::string ToString(const std::string& indent, bool s=false) const;
 };

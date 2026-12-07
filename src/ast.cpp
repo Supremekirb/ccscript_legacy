@@ -180,6 +180,12 @@ void OrExpr::PreTypecheck(SymbolTable* root, bool atroot)
 	b->PreTypecheck(root, atroot);
 }
 
+void MathExpr::PreTypecheck(SymbolTable* root, bool atroot)
+{
+    left->PreTypecheck(root, atroot);
+    right->PreTypecheck(root, atroot);
+}
+
 void NotExpr::PreTypecheck(SymbolTable* root, bool atroot)
 {
 	a->PreTypecheck(root, atroot);
@@ -772,6 +778,36 @@ Value OrExpr::Evaluate(SymbolTable *scope, EvalContext& context, bool asbool)
 	return Value(value);
 }
 
+Value MathExpr::Evaluate(SymbolTable *scope, EvalContext& context, bool asbool) {
+    // Scope override; must do this for every expression that might contain an identifier
+	if(this->scope != NULL)
+		scope = this->scope;
+	
+	String* value = new String();
+	value->Long(0);
+
+	String l = left->Evaluate(scope, context).ToCodeString();
+	String r = right->Evaluate(scope, context).ToCodeString();
+
+	// make sure they actually have enough bytes to substring
+	// just like boundedexpr, "out-of-bounds" is zero
+	while (l.GetSize() < 4) {
+	    l.Byte(0);
+	}
+	while (r.GetSize() < 4) {
+	    r.Byte(0);
+	}
+	String* sl = new String();
+	*sl = l.Substring(0, 4);
+
+	String* sr = new String();
+	*sr = r.Substring(0, 4);
+
+	value->AddMathReference(0, 0, 4, sl, sr, op);
+
+	return Value(value);
+}
+
 Value NotExpr::Evaluate(SymbolTable *scope, EvalContext& context, bool asbool)
 {
 	// Scope override; must do this for every expression that might contain an identifier
@@ -1055,6 +1091,26 @@ string AndExpr::ToString(const string& indent, bool s) const {
 
 string OrExpr::ToString(const string& indent, bool s) const {
 	return "(" + a->ToString(indent) + " or " + b->ToString(indent) + ")";
+}
+
+string MathExpr::ToString(const string& indent, bool s) const {
+    string opstring;
+    switch (op) {
+        case (MathExpr::add): opstring = "+"; break;
+        case (MathExpr::sub): opstring = "-"; break;
+        case (MathExpr::mul): opstring = "*"; break;
+        case (MathExpr::div): opstring = "/"; break;
+        case (MathExpr::exp): opstring = "**"; break;
+        case (MathExpr::mod): opstring = "%"; break;
+        case (MathExpr::band): opstring = "&"; break;
+        case (MathExpr::bor): opstring = "|"; break;
+        case (MathExpr::bxor): opstring = "^"; break;
+        case (MathExpr::bnot): opstring = "~"; break;
+        case (MathExpr::lsh): opstring = "<<"; break;
+        case (MathExpr::rsh): opstring = ">>"; break;
+    }
+    if (op==MathExpr::bnot) return opstring + left->ToString(indent);
+    return "(" + left->ToString(indent) + opstring + right->ToString(indent) + ")";
 }
 
 string NotExpr::ToString(const string& indent, bool s) const {

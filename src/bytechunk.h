@@ -1,6 +1,7 @@
 /* bytechunk class */
 #pragma once
 
+#include "ast.h"
 #include <vector>
 #include <iomanip>
 #include <cstdlib>
@@ -66,6 +67,18 @@ public:
 		bool operator!=(const Reference& rhs) const;
 	};
 
+	struct MathReference {
+	    int location; 
+		int offset;
+		int length;
+		ByteChunk* left;
+		ByteChunk* right;
+		MathExpr::MathOp op;
+
+		MathReference(unsigned int loc, int off, int len, ByteChunk* l, ByteChunk* r, MathExpr::MathOp op)
+		: location(loc), offset(off), length(len), left(l), right(r), op(op) { }
+	};
+
 public:
 	ByteChunk();
 	ByteChunk(const std::string& str);
@@ -95,12 +108,15 @@ public:
 	void AddReference(unsigned int location, Anchor* target);
 	void AddReference(unsigned int location, int offset, int length, Anchor* target);
 
+	void AddMathReference(unsigned int location, int offset, int length, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op);
+	
 	void AddAnchor(Anchor* anchor);
 	void AddAnchor(int location, Anchor* anchor);
 	
 	std::vector<Reference> GetReferencesInRange(unsigned int start, unsigned int size) const;
 	std::vector<Reference> GetReferences() const;
 	std::vector<Anchor*> GetAnchors() const;
+	std::vector<MathReference> GetMathReferencesInRange(unsigned int start, unsigned int size) const;
 
 	void SetBaseAddress(unsigned int adr);
 	void ResolveReferences();
@@ -161,6 +177,7 @@ public:
 private:
 	std::vector<unsigned char> bytes;
 	std::vector<Reference> refs;
+	std::vector<MathReference> mathrefs;
 	std::vector<Anchor*> anchors;
 
 	unsigned int pos;
