@@ -54,7 +54,6 @@ private:
 	Expression* factor();
 	Expression* exponent();
 	Expression* unary();
-	Expression* preprimary();
 	Expression* primaryexpr();
 	Expression* boundedexpr();
 	Expression* insertbinexpr();

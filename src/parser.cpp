@@ -127,15 +127,15 @@ Statement* Parser::statement() {
 	// Always check for block statements first! Block statements
 	// have a weird property: they can be interpreted as expressions
 	// in the expression() production rule.
-	if(accept(leftbrace)) {
-		Block* b = new Block(last.line, error);
-		while(sym != rightbrace && sym != finished) {
-			b->Add(statement());
-		}
-		expect(rightbrace);
-		return b;
-	}
-	else if(accept(commandsym)) {
+	// if(accept(leftbrace)) {
+	// 	Block* b = new Block(last.line, error);
+	// 	while(sym != rightbrace && sym != finished) {
+	// 		b->Add(statement());
+	// 	}
+	// 	expect(rightbrace);
+	// 	return b;
+	// }
+	if(accept(commandsym)) {
 		return commanddef();
 	}
 	else if(accept(constsym)) {
@@ -488,6 +488,9 @@ Expression* Parser::term() {
     return expr;
 }
 
+/*
+ * factor := exponent ( ( '*' | '/' | '%' ) exponent )*
+ */
 Expression* Parser::factor() {
     Expression* expr = exponent();
     while (accept(mulsym) || accept(divsym) || accept(modsym)) {
@@ -512,6 +515,8 @@ Expression* Parser::exponent() {
 
 /*
  * unary :=  ( '~' ) unary
+ *           | 'not' unary
+ *           | 'flag' primary-expr
  *           | primary-expr
  */
 Expression* Parser::unary() {
@@ -520,34 +525,14 @@ Expression* Parser::unary() {
         Expression* dummy = new IntLiteral(line, 0, error);
         return new MathExpr(last.line, expr, dummy, MathExpr::bnot, error);
     }
-    return preprimary();
-}
-
-/*
- *  preprimary := primary-expr
- *         | 'flag' primary-expr
- *		   | '(' expr ')'
- *		   | 'not' preprimary
- */
-Expression* Parser::preprimary() {
-	if(accept(flagsym)) {
-		int line = last.line;
-		return new FlagExpr(line, primaryexpr(), error);
-	}
-
-	else if(accept(leftparen)) {
-		Expression* expr = expression();
-		expect(rightparen);
-		return expr;
-	}
-
-	// This goes in 'factor' because we want it to associate tightly
-	else if(accept(notsym)) {
-		return new NotExpr(last.line, preprimary(), error);
-	}
-
-	// Otherwise, expect a primary expression
-	return primaryexpr();
+    else if(accept(notsym)) {
+    	return new NotExpr(last.line, unary(), error);
+    }
+    else if(accept(flagsym)) {
+    	int line = last.line;
+    	return new FlagExpr(line, primaryexpr(), error);
+    }
+    return primaryexpr();
 }
 
 /*
@@ -557,13 +542,21 @@ Expression* Parser::preprimary() {
  *		   | ident ['(' ( expr ( ',' expr )* )? ')']
  *         | count-expr
  *         | block-expr
+ *         | '(' expr ')'
  */
-Expression* Parser::primaryexpr() {
-    // Block statements can be treated as expressiosn.
-	// But don't eat up the '{'! block-stmt wants it.
-	if(sym == leftbrace)
-	{
-		Block* b = dynamic_cast<Block*>(statement());
+Expression* Parser::primaryexpr() {    
+    if(accept(leftparen)) {
+    	Expression* expr = expression();
+    	expect(rightparen);
+    	return expr;
+    }
+    
+   	if(accept(leftbrace)) {
+		Block* b = new Block(last.line, error);
+		while(sym != rightbrace && sym != finished) {
+			b->Add(statement());
+		}
+		expect(rightbrace);
 		return new BlockExpr(last.line, b, error);
 	}
 	
