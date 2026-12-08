@@ -322,18 +322,9 @@ Expression* Parser::expression()
 		return boundedexpr();
 	if(accept(insertbinsym))
 		return insertbinexpr();
-	if(accept(bnotsym)) {
-        // right-hand side is a dummy expression
-        // as this is a unary operation
-        // (hacky, but i dont want to create a new class for bitwise not)
-        Expression* operand = factor();
-        Expression* dummy = new IntLiteral(line, 0, error);
-        MathExpr* ex = new MathExpr(line, operand, dummy, MathExpr::bnot, error);
-        return ex;
-	}
 
 	int line = last.line;
-	Expression* exp1 = factor();
+	Expression* exp1 = band();
 	if(accept(andsym)) {
 		Expression* exp2 = expression();
 		return new AndExpr(line, exp1, exp2, error);
@@ -341,52 +332,6 @@ Expression* Parser::expression()
 	else if(accept(orsym)) {
 		Expression* exp2 = expression();
 		return new OrExpr(line, exp1, exp2, error);
-	}
-	// there's gotta be a better way ...
-	else if(accept(addsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::add, error);
-	}
-	else if(accept(subsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::sub, error);
-	}
-	// check exponent first just so we dont miss it
-	else if(accept(expsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::exp, error);
-	}
-	else if(accept(mulsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::mul, error);
-	}
-	else if(accept(divsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::div, error);
-	}
-	else if(accept(modsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::mod, error);
-	}
-	else if(accept(bandsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::band, error);
-	}
-	else if(accept(borsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::bor, error);
-	}
-	else if(accept(bxorsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::bxor, error);
-	}
-	else if(accept(lshsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::lsh, error);
-	}
-	else if(accept(rshsym)) {
-	    Expression* exp2 = factor();
-		return new MathExpr(line, exp1, exp2, MathExpr::rsh, error);
 	}
 	return exp1;
 }
@@ -481,14 +426,110 @@ CountExpr* Parser::setcountexpr() {
 	return new CountExpr(line, id, value, error);
 }
 
+/*
+ * band := bxor ( ( '&' ) bxor )*
+ */
+Expression* Parser::band() {
+    Expression* expr = bxor();
+    while (accept(bandsym)) {
+        Expression* right = bxor();
+        expr = new MathExpr(last.line, expr, right, MathExpr::band, error);
+    }
+    return expr;
+}
 
 /*
- *  fac := primary-expr
+ * bxor := bor ( ( '^' ) bor )*
+ */
+Expression* Parser::bxor() {
+    Expression* expr = bor();
+    while (accept(bxorsym)) {
+        Expression* right = bor();
+        expr = new MathExpr(last.line, expr, right, MathExpr::bxor, error);
+    }
+    return expr;
+}
+
+/*
+ * bor := shift ( ( '|' ) shift )*
+ */
+Expression* Parser::bor() {
+    Expression* expr = shift();
+    while (accept(borsym)) {
+        Expression* right = bor();
+        expr = new MathExpr(last.line, expr, right, MathExpr::bor, error);
+    }
+    return expr;
+}
+
+/*
+ * shift := term ( ( '<<' | '>>' ) term )*
+ */
+Expression* Parser::shift() {
+    Expression* expr = term();
+    while (accept(lshsym) || accept(rshsym)) {
+        MathExpr::MathOp op = last.sym == lshsym ? MathExpr::lsh : MathExpr::rsh;
+        Expression* right = term();
+        expr = new MathExpr(last.line, expr, right, op, error);
+    }
+    return expr;
+}
+
+/*
+ * term := factor ( ( '-' | '+' ) factor )*
+ */
+Expression* Parser::term() {
+    Expression* expr = factor();
+    while (accept(addsym) || accept(subsym)) {
+        MathExpr::MathOp op = last.sym == addsym ? MathExpr::add : MathExpr::sub;
+        Expression* right = factor();
+        expr = new MathExpr(last.line, expr, right, op, error);
+    }
+    return expr;
+}
+
+Expression* Parser::factor() {
+    Expression* expr = exponent();
+    while (accept(mulsym) || accept(divsym) || accept(modsym)) {
+        MathExpr::MathOp op = last.sym == mulsym ? MathExpr::mul : last.sym == divsym ? MathExpr::div : MathExpr::mod;
+        Expression* right = exponent();
+        expr = new MathExpr(last.line, expr, right, op, error);
+    }
+    return expr;
+}
+
+/*
+ * exponent := unary ( ( '**' ) unary )*
+ */
+Expression* Parser::exponent() {
+    Expression* expr = unary();
+    while (accept(expsym)) {
+        Expression* right = unary();
+        expr = new MathExpr(last.line, expr, right, MathExpr::exp, error);
+    }
+    return expr;
+}
+
+/*
+ * unary :=  ( '~' ) unary
+ *           | primary-expr
+ */
+Expression* Parser::unary() {
+    if (accept(bnotsym)) {
+        Expression* expr = unary();
+        Expression* dummy = new IntLiteral(line, 0, error);
+        return new MathExpr(last.line, expr, dummy, MathExpr::bnot, error);
+    }
+    return preprimary();
+}
+
+/*
+ *  preprimary := primary-expr
  *         | 'flag' primary-expr
  *		   | '(' expr ')'
- *		   | 'not' factor
+ *		   | 'not' preprimary
  */
-Expression* Parser::factor() {
+Expression* Parser::preprimary() {
 	if(accept(flagsym)) {
 		int line = last.line;
 		return new FlagExpr(line, primaryexpr(), error);
@@ -502,13 +543,12 @@ Expression* Parser::factor() {
 
 	// This goes in 'factor' because we want it to associate tightly
 	else if(accept(notsym)) {
-		return new NotExpr(last.line, factor(), error);
+		return new NotExpr(last.line, preprimary(), error);
 	}
 
 	// Otherwise, expect a primary expression
 	return primaryexpr();
 }
-
 
 /*
  *  primary-expr :=

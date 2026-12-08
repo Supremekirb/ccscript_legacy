@@ -875,33 +875,6 @@ public:
     }
     nodetype GetType() const { return mathexpr; }
 
-    // TODO -- this is not implemented anywhere
-    // it's a job for the parser, but not sure how
-    int OperatorPrecedence() const {
-        switch (op) {
-            case exp:
-                return 0;
-            case mul:
-            case div:
-            case mod:
-                return 1;
-            case add:
-            case sub:
-                return 2;
-            case lsh:
-            case rsh:
-                return 3;
-            case band:
-                return 4;
-            case bxor:
-                return 5;
-            case bor:
-                return 6;
-            default:
-                return 9999;
-        }
-    }
-
     // defined in ast.cpp
     void PreTypecheck(SymbolTable* root, bool atroot);
     Value Evaluate(SymbolTable* scope, EvalContext& context, bool asbool=false);
