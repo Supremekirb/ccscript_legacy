@@ -489,77 +489,83 @@ void ByteChunk::ResolveReferences()
 			for(int j = offset; j < offset + count; ++j)
 				bytes.at(loc + j) = (adr >> (j*8)) & 255;
 		}
-		
-		for(unsigned int i = 0; i < mathrefs.size(); ++i) {
-            // Get the target addresses/vals
-            // Math is done in 32-bits
-            // TODO: signedness
-            int leftval;
-            int rightval;
-            String* chunk;
-            chunk = mathrefs[i].left;
-            chunk->ResolveReferences();
-            leftval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
-            chunk = mathrefs[i].right;
-            chunk->ResolveReferences();
-            rightval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
-            
-            unsigned int val;
-            switch (mathrefs[i].op) {
-                case (MathExpr::add):
-                    val = leftval + rightval;
-                    break;
-                case (MathExpr::sub):
-                    val = leftval - rightval;
-                    break;
-                case (MathExpr::mul):
-                    val = leftval * rightval;
-                    break;
-                case (MathExpr::div):
-                    if (rightval == 0) throw Exception("Attempted zero-division");
-                    val = leftval / rightval;
-                    break;
-                case (MathExpr::exp):
-                    val = pow(leftval, rightval);
-                    break;
-                case (MathExpr::mod):
-                    if (rightval == 0) throw Exception("Attempted zero-modulo");
-                    val = leftval % rightval;
-                    break;
-                case (MathExpr::band):
-                    val = leftval & rightval;
-                    break;
-                case (MathExpr::bor):
-                    val = leftval | rightval;
-                    break;
-                case (MathExpr::bxor):
-                    val = leftval ^ rightval;
-                    break;
-                case (MathExpr::bnot):
-                    val = ~leftval;
-                    break;
-                case (MathExpr::lsh):
-                    val = leftval << rightval;
-                    break;
-                case (MathExpr::rsh):
-                    val = leftval >> rightval;
-                    break;
-                default:
-                    throw Exception("Invalid math operator");
-            }
-            
-    		// Write it to the reference location
-    		int loc = mathrefs[i].location;
-    		int offset = mathrefs[i].offset;
-    		int count = mathrefs[i].length;
-
-            for(int j = offset; j < offset + count; ++j)
-				bytes.at(loc + j) = (val >> (j*8)) & 255;
-		}
 	}
 	catch(...)
 	{
 		throw Exception("Oopsie");
+	}
+	
+	for(unsigned int i = 0; i < mathrefs.size(); ++i) {
+        // Get the target addresses/vals
+        // Math is done in unsigned 32-bits, except where it needs to be cast to signed
+        unsigned int leftval;
+        unsigned int rightval;
+        String* chunk;
+        chunk = mathrefs[i].left;
+        chunk->ResolveReferences();
+        leftval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
+        chunk = mathrefs[i].right;
+        chunk->ResolveReferences();
+        rightval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
+        
+        unsigned int val;
+        static_assert((-2 >> 1) == -1); // Make sure our compiler does signed right shift as arithmetic right shift (would be unusual not to)
+        switch (mathrefs[i].op) {
+            case (MathExpr::add):
+                val = leftval + rightval;
+                break;
+            case (MathExpr::sub):
+                val = leftval - rightval;
+                break;
+            case (MathExpr::mul):
+                val = leftval * rightval;
+                break;
+            case (MathExpr::div):
+                if (rightval == 0) throw Exception("Attempted zero-division");
+                if (leftval == 0x80000000) throw Exception("Division overflows a 32-bit integer (left side)");
+                if (rightval == 0xFFFFFFFF) throw Exception("Division overflows a 32-bit integer (right side)");
+                val = (signed)leftval / (signed)rightval;
+                break;
+            case (MathExpr::exp):
+                val = pow((signed)leftval, (signed)rightval);
+                break;
+            case (MathExpr::mod):
+                if (rightval == 0) throw Exception("Attempted zero-modulo");
+                if (leftval == 0x80000000) throw Exception("Modulo overflows a 32-bit integer (left side)");
+                if (rightval == 0xFFFFFFFF) throw Exception("Modulo overflows a 32-bit integer (right side)");
+                val = (signed)leftval % (signed)rightval;
+                break;
+            case (MathExpr::band):
+                val = leftval & rightval;
+                break;
+            case (MathExpr::bor):
+                val = leftval | rightval;
+                break;
+            case (MathExpr::bxor):
+                val = leftval ^ rightval;
+                break;
+            case (MathExpr::bnot):
+                val = ~leftval;
+                break;
+            case (MathExpr::lsh):
+                if (rightval >= 32) throw Exception("Cannot left-shift by a value 32 or greater");
+                val = leftval << rightval;
+                break;
+            case (MathExpr::rsh):
+                if (rightval >= 32) throw Exception("Cannot right-shift by a value 32 or greater");
+                val = (signed)leftval >> (signed)rightval;
+                break;
+            default:
+                throw Exception("Invalid math operator");
+        }
+        
+  		// Write it to the reference location
+  		int loc = mathrefs[i].location;
+  		int offset = mathrefs[i].offset;
+  		int count = mathrefs[i].length;
+
+        for(int j = offset; j < offset + count; ++j)
+			bytes.at(loc + j) = (val >> (j*8)) & 255;
 	}
 }
 

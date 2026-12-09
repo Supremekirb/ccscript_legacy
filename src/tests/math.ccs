@@ -6,6 +6,7 @@
 ///         "[02 00 00 00][04 00 00 00]"
 ///         "[02 00 00 00][00 FF FF FF][FF FF FF FF]"
 ///         "[03 00 00 00][03 00 00 00][04 00 00 00][3F 00 00 00][02 00 00 00]"
+///         "[F0 FF FF FF][00 00 00 00][FE FF FF FF][FF FF FF FF][00 00 00 80]"
 
 // Math on labels
 Lbl:
@@ -55,3 +56,16 @@ byte[4] TruncatedCommandWithMath(0x7F7F7F7F, 0x80808080)
 ( 1 + 1 ) * 2
 0x30 | 0x0C | 0x03
 { 1 2 3 4 } + 1
+
+// Signedness and overflow behaviour
+// we don't have a way to test that errors are thrown as expected
+// but things should behave as such:
+// zero div and zero mod are errors
+// shifting left or right by >= 32 are errors
+// div or mod with left value == 0x80000000 are errors
+// div or mod with right value == 0xFFFFFFFF are errors
+-1 * 16
+0xFFFFFFFF + 1
+-5 / 2
+-1 >> 1
+-1 << 31
