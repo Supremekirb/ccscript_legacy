@@ -71,24 +71,26 @@ public:
 	    int location; 
 		int offset;
 		int length;
+		int line;
 		ByteChunk* left;
 		ByteChunk* right;
 		MathExpr::MathOp op;
 
-		MathReference(unsigned int loc, int off, int len, ByteChunk* l, ByteChunk* r, MathExpr::MathOp op)
-		: location(loc), offset(off), length(len), left(l), right(r), op(op) { }
+		MathReference(unsigned int loc, int off, int len, int line, ByteChunk* l, ByteChunk* r, MathExpr::MathOp op)
+		: location(loc), offset(off), length(len), line(line), left(l), right(r), op(op) { }
 	};
 
 	struct BoundedReference {
 	    int location;
 		int offset;
 		int length;
+		int line;
 		int start;
 		ByteChunk* chunk;
 		BoundedExpr::AssertionMode mode;
 
-		BoundedReference(unsigned int loc, int off, int len, int start, ByteChunk* c, BoundedExpr::AssertionMode m)
-		: location(loc), offset(off), length(len), start(start), chunk(c), mode(m) { }
+		BoundedReference(unsigned int loc, int off, int len, int line, int start, ByteChunk* c, BoundedExpr::AssertionMode m)
+		: location(loc), offset(off), length(len), line(line), start(start), chunk(c), mode(m) { }
 	};
 
 public:
@@ -120,9 +122,9 @@ public:
 	void AddReference(unsigned int location, Anchor* target);
 	void AddReference(unsigned int location, int offset, int length, Anchor* target);
 
-	void AddMathReference(unsigned int location, int offset, int length, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op);
+	void AddMathReference(unsigned int location, int offset, int length, int line, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op);
 
-	void AddBoundedReference(unsigned int location, int offset, int length, int start, ByteChunk* chunk, BoundedExpr::AssertionMode mode);
+	void AddBoundedReference(unsigned int location, int offset, int length, int line, int start, ByteChunk* chunk, BoundedExpr::AssertionMode mode);
 	
 	void AddAnchor(Anchor* anchor);
 	void AddAnchor(int location, Anchor* anchor);

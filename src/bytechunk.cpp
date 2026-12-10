@@ -350,7 +350,7 @@ void ByteChunk::TranslateReferences(ByteChunk& destination,
 		}
 
 		// Add the reference
-		destination.AddMathReference(r.location + start - offset, r.offset, r.length, r.left, r.right, r.op);
+		destination.AddMathReference(r.location + start - offset, r.offset, r.length, r.line, r.left, r.right, r.op);
 	}
 
 	// oh boy more copy+paste
@@ -378,7 +378,7 @@ void ByteChunk::TranslateReferences(ByteChunk& destination,
 		}
 
 		// Add the reference
-		destination.AddBoundedReference(r.location + start - offset, r.offset, r.length, r.start, r.chunk, r.mode);
+		destination.AddBoundedReference(r.location + start - offset, r.offset, r.length, r.line, r.start, r.chunk, r.mode);
 	}
 }
 
@@ -404,15 +404,15 @@ void ByteChunk::AddReference(unsigned int location, int offset, int length, Anch
 	refs.push_back(r);
 }
 
-void ByteChunk::AddMathReference(unsigned int location, int offset, int length, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op)
+void ByteChunk::AddMathReference(unsigned int location, int offset, int length, int line, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op)
 {
-    MathReference r(location, offset, length, left, right, op);
+    MathReference r(location, offset, length, line, left, right, op);
     mathrefs.push_back(r);
 }
 
-void ByteChunk::AddBoundedReference(unsigned int location, int offset, int length, int start, ByteChunk* chunk, BoundedExpr::AssertionMode mode)
+void ByteChunk::AddBoundedReference(unsigned int location, int offset, int length, int line, int start, ByteChunk* chunk, BoundedExpr::AssertionMode mode)
 {
-    BoundedReference r(location, offset, length, start, chunk, mode);
+    BoundedReference r(location, offset, length, line, start, chunk, mode);
     boundedrefs.push_back(r);
 }
 
@@ -547,113 +547,127 @@ void ByteChunk::ResolveReferences()
 	}
 	
 	for(unsigned int i = 0; i < mathrefs.size(); ++i) {
-        // Get the target addresses/vals
-        // Math is done in unsigned 32-bits, except where it needs to be cast to signed
-        unsigned int leftval;
-        unsigned int rightval;
-        String* chunk;
-        chunk = mathrefs[i].left;
-        chunk->ResolveReferences();
-        leftval = chunk->ReadLong(0);
-        chunk = mathrefs[i].right;
-        chunk->ResolveReferences();
-        rightval = chunk->ReadLong(0);
-        
-        unsigned int val;
-        static_assert((-2 >> 1) == -1); // Make sure our compiler does signed right shift as arithmetic right shift (would be unusual not to)
-        switch (mathrefs[i].op) {
-            case (MathExpr::add):
-                val = leftval + rightval;
-                break;
-            case (MathExpr::sub):
-                val = leftval - rightval;
-                break;
-            case (MathExpr::mul):
-                val = leftval * rightval;
-                break;
-            case (MathExpr::div):
-                if (rightval == 0) throw Exception("Attempted zero-division");
-                if (leftval == 0x80000000) throw Exception("Division overflows a 32-bit integer (left side)");
-                if (rightval == 0xFFFFFFFF) throw Exception("Division overflows a 32-bit integer (right side)");
-                val = (signed)leftval / (signed)rightval;
-                break;
-            case (MathExpr::exp):
-                val = pow((signed)leftval, (signed)rightval);
-                break;
-            case (MathExpr::mod):
-                if (rightval == 0) throw Exception("Attempted zero-modulo");
-                if (leftval == 0x80000000) throw Exception("Modulo overflows a 32-bit integer (left side)");
-                if (rightval == 0xFFFFFFFF) throw Exception("Modulo overflows a 32-bit integer (right side)");
-                val = (signed)leftval % (signed)rightval;
-                break;
-            case (MathExpr::band):
-                val = leftval & rightval;
-                break;
-            case (MathExpr::bor):
-                val = leftval | rightval;
-                break;
-            case (MathExpr::bxor):
-                val = leftval ^ rightval;
-                break;
-            case (MathExpr::bnot):
-                val = ~leftval;
-                break;
-            case (MathExpr::lsh):
-                if (rightval >= 32) throw Exception("Cannot left-shift by a value 32 or greater");
-                val = leftval << rightval;
-                break;
-            case (MathExpr::rsh):
-                if (rightval >= 32) throw Exception("Cannot right-shift by a value 32 or greater");
-                val = (signed)leftval >> (signed)rightval;
-                break;
-            default:
-                throw Exception("Invalid math operator");
-        }
-        
-  		// Write it to the reference location
-  		int loc = mathrefs[i].location;
-  		int offset = mathrefs[i].offset;
-  		int count = mathrefs[i].length;
-
-        for(int j = offset; j < offset + count; ++j)
-			bytes.at(loc + j) = (val >> (j*8)) & 255;
+	    try {
+            // Get the target addresses/vals
+            // Math is done in unsigned 32-bits, except where it needs to be cast to signed
+            unsigned int leftval;
+            unsigned int rightval;
+            String* chunk;
+            chunk = mathrefs[i].left;
+            chunk->ResolveReferences();
+            leftval = chunk->ReadLong(0);
+            chunk = mathrefs[i].right;
+            chunk->ResolveReferences();
+            rightval = chunk->ReadLong(0);
+            
+            unsigned int val;
+            static_assert((-2 >> 1) == -1); // Make sure our compiler does signed right shift as arithmetic right shift (would be unusual not to)
+            switch (mathrefs[i].op) {
+                case (MathExpr::add):
+                    val = leftval + rightval;
+                    break;
+                case (MathExpr::sub):
+                    val = leftval - rightval;
+                    break;
+                case (MathExpr::mul):
+                    val = leftval * rightval;
+                    break;
+                case (MathExpr::div):
+                    if (rightval == 0) throw Exception("Attempted zero-division");
+                    if (leftval == 0x80000000) throw Exception("Division overflows a 32-bit integer (left side)");
+                    if (rightval == 0xFFFFFFFF) throw Exception("Division overflows a 32-bit integer (right side)");
+                    val = (signed)leftval / (signed)rightval;
+                    break;
+                case (MathExpr::exp):
+                    val = pow((signed)leftval, (signed)rightval);
+                    break;
+                case (MathExpr::mod):
+                    if (rightval == 0) throw Exception("Attempted zero-modulo");
+                    if (leftval == 0x80000000) throw Exception("Modulo overflows a 32-bit integer (left side)");
+                    if (rightval == 0xFFFFFFFF) throw Exception("Modulo overflows a 32-bit integer (right side)");
+                    val = (signed)leftval % (signed)rightval;
+                    break;
+                case (MathExpr::band):
+                    val = leftval & rightval;
+                    break;
+                case (MathExpr::bor):
+                    val = leftval | rightval;
+                    break;
+                case (MathExpr::bxor):
+                    val = leftval ^ rightval;
+                    break;
+                case (MathExpr::bnot):
+                    val = ~leftval;
+                    break;
+                case (MathExpr::lsh):
+                    if (rightval >= 32) throw Exception("Cannot left-shift by a value 32 or greater");
+                    val = leftval << rightval;
+                    break;
+                case (MathExpr::rsh):
+                    if (rightval >= 32) throw Exception("Cannot right-shift by a value 32 or greater");
+                    val = (signed)leftval >> (signed)rightval;
+                    break;
+                default:
+                    throw Exception("Invalid math operator");
+            }
+            
+      		// Write it to the reference location
+      		int loc = mathrefs[i].location;
+      		int offset = mathrefs[i].offset;
+      		int count = mathrefs[i].length;
+    
+            for(int j = offset; j < offset + count; ++j)
+    			bytes.at(loc + j) = (val >> (j*8)) & 255;
+		}
+		catch (Exception& exc) {
+		    stringstream ss;
+			ss << "Math error on line " << mathrefs[i].line << ": " << exc.GetMessage();
+			throw Exception(ss.str());
+		}
 	}
 
 	for(unsigned int i = 0; i < boundedrefs.size(); ++i) {
-        int loc = boundedrefs[i].location;
-  		int offset = boundedrefs[i].offset;
-  		int count = boundedrefs[i].length;
-        unsigned int start = boundedrefs[i].start;
+	    try {
+            int loc = boundedrefs[i].location;
+      		int offset = boundedrefs[i].offset;
+      		int count = boundedrefs[i].length;
+            unsigned int start = boundedrefs[i].start;
+        
+    		String* chunk = boundedrefs[i].chunk;
+    		chunk->ResolveReferences();
+
+            unsigned char sign = 0; // compiler raises an eyebrow at me if it's in assert_signed case
+    		switch(boundedrefs[i].mode) {
+    		    case (BoundedExpr::none):
+    				// No assertion
+    				break;
+    			case (BoundedExpr::assert_signed):
+    				// Assert the truncated bytes are either 0x00 or 0xFF
+    				// and match the sign bit of the non-truncated data
+    				for(unsigned int j = start+count-1; j < chunk->GetSize(); ++j) {
+    				    if (j == start+count-1) { 
+    						sign = chunk->bytes.at(j) & 0x80 ? 0xFF : 0x00;
+    						continue;
+    					}
+    					if (chunk->bytes.at(j) != sign) throw Exception("Out-of-bounds signed assertion");
+    				}
+    				break;
+    			case (BoundedExpr::assert_unsigned):
+    			    // Assert the truncated bytes are all zero
+    				for(unsigned int j = start+count; j < chunk->GetSize(); ++j)
+    				    if (chunk->bytes.at(j) != 0) throw Exception("Out-of-bounds unsigned assertion");
+    				break;
+    		}
     
-		String* chunk = boundedrefs[i].chunk;
-		chunk->ResolveReferences();
-
-		switch(boundedrefs[i].mode) {
-		    case (BoundedExpr::none):
-				// No assertion
-				break;
-			case (BoundedExpr::assert_signed):
-				// Assert the truncated bytes are either 0x00 or 0xFF
-				// and match the sign bit of the non-truncated data
-				unsigned char sign;
-				for(unsigned int j = start+count-1; j < chunk->GetSize(); ++j) {
-				    if (j == start+count-1) { 
-						sign = chunk->bytes.at(j) & 0x80 ? 0xFF : 0x00;
-						continue;
-					}
-					if (chunk->bytes.at(j) != sign) throw Exception("Out-of-bounds signed assertion");
-				}
-				break;
-			case (BoundedExpr::assert_unsigned):
-			    // Assert the truncated bytes are all zero
-				for(unsigned int j = start+count; j < chunk->GetSize(); ++j)
-				    if (chunk->bytes.at(j) != 0) throw Exception("Out-of-bounds unsigned assertion");
-				break;
+    		unsigned int val = chunk->ReadLong(start);
+    		for(int j = offset; j < offset + count; ++j)
+    		    bytes.at(loc + j) = (val >> (j*8)) & 255;
+    	}
+        catch (Exception& exc) {
+		    stringstream ss;
+			ss << "Assertion error on line " << boundedrefs[i].line << ": " << exc.GetMessage();
+			throw Exception(ss.str());
 		}
-
-		unsigned int val = chunk->ReadLong(start);
-		for(int j = offset; j < offset + count; ++j)
-		    bytes.at(loc + j) = (val >> (j*8)) & 255;
 	}
 }
 

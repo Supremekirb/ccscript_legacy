@@ -803,7 +803,7 @@ Value MathExpr::Evaluate(SymbolTable *scope, EvalContext& context, bool asbool) 
 	String* sr = new String();
 	*sr = r.Substring(0, 4);
 
-	value->AddMathReference(0, 0, 4, sl, sr, op);
+	value->AddMathReference(0, 0, 4, linenumber, sl, sr, op);
 
 	return Value(value);
 }
@@ -894,7 +894,7 @@ Value BoundedExpr::Evaluate(SymbolTable* scope, EvalContext& context, bool asboo
 	for(int i = 0; i < size; ++i)
 	    returnvalue->Byte(0);
 	
-	returnvalue->AddBoundedReference(0, 0, size, pos, value, mode);
+	returnvalue->AddBoundedReference(0, 0, size, linenumber, pos, value, mode);
 	return Value(returnvalue);
 }
 
