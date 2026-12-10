@@ -574,8 +574,7 @@ void ByteChunk::ResolveReferences()
                     break;
                 case (MathExpr::div):
                     if (rightval == 0) throw Exception("Attempted zero-division");
-                    if (leftval == 0x80000000) throw Exception("Division overflows a 32-bit integer (left side)");
-                    if (rightval == 0xFFFFFFFF) throw Exception("Division overflows a 32-bit integer (right side)");
+                    if (leftval == 0x80000000 && rightval == 0xFFFFFFFF) throw Exception("Division overflows a 32-bit integer");
                     val = (signed)leftval / (signed)rightval;
                     break;
                 case (MathExpr::exp):
@@ -583,8 +582,7 @@ void ByteChunk::ResolveReferences()
                     break;
                 case (MathExpr::mod):
                     if (rightval == 0) throw Exception("Attempted zero-modulo");
-                    if (leftval == 0x80000000) throw Exception("Modulo overflows a 32-bit integer (left side)");
-                    if (rightval == 0xFFFFFFFF) throw Exception("Modulo overflows a 32-bit integer (right side)");
+                    if (leftval == 0x80000000 && rightval == 0xFFFFFFFF) throw Exception("Modulo overflows a 32-bit integer");
                     val = (signed)leftval % (signed)rightval;
                     break;
                 case (MathExpr::band):
