@@ -244,6 +244,7 @@ void ByteChunk::TranslateReferences(ByteChunk& destination,
 	// List of references that need to be included in the substring:
 	vector<Reference> needed_refs = GetReferencesInRange(start, len);
 	vector<MathReference> needed_mathrefs = GetMathReferencesInRange(start, len);
+	vector<BoundedReference> needed_boundedrefs = GetBoundedReferencesInRange(start, len);
 
 	// Map of translated anchors:
 	typedef map<Anchor*, Anchor*> trans_map;
@@ -351,6 +352,34 @@ void ByteChunk::TranslateReferences(ByteChunk& destination,
 		// Add the reference
 		destination.AddMathReference(r.location + start - offset, r.offset, r.length, r.left, r.right, r.op);
 	}
+
+	// oh boy more copy+paste
+	for(vector<BoundedReference>::const_iterator it = needed_boundedrefs.begin();
+		it != needed_boundedrefs.end(); ++it)
+	{
+		BoundedReference r(*it);
+		
+		// the offset of the reference within the specified range
+		r.location -= start;
+
+		// the positions of the first and last bytes of the reference
+		int refstart = r.location + r.offset;
+		int refend = r.location + r.offset + r.length - 1;
+
+		// If part of the reference falls outside the range, we need to adjust its bounds
+		if(refstart < 0 || refend >= (signed)len)
+		{
+			// how many bytes were cut off at the beginning?
+			r.offset = -(std::min(r.location, 0));
+			// how many bytes were cut off at the end?
+			int overflow = std::max(0, refend - (signed)(len - 1));
+			// how many total bytes of the reference are left?
+			r.length = std::min(r.length, r.length - r.offset - overflow);
+		}
+
+		// Add the reference
+		destination.AddBoundedReference(r.location + start - offset, r.offset, r.length, r.start, r.chunk, r.mode);
+	}
 }
 
 
@@ -379,6 +408,12 @@ void ByteChunk::AddMathReference(unsigned int location, int offset, int length, 
 {
     MathReference r(location, offset, length, left, right, op);
     mathrefs.push_back(r);
+}
+
+void ByteChunk::AddBoundedReference(unsigned int location, int offset, int length, int start, ByteChunk* chunk, BoundedExpr::AssertionMode mode)
+{
+    BoundedReference r(location, offset, length, start, chunk, mode);
+    boundedrefs.push_back(r);
 }
 
 //
@@ -452,6 +487,22 @@ vector<ByteChunk::MathReference> ByteChunk::GetMathReferencesInRange(unsigned in
 	return results;
 }
 
+vector<ByteChunk::BoundedReference> ByteChunk::GetBoundedReferencesInRange(unsigned int start, unsigned int size) const
+{
+    vector <BoundedReference> results;
+    if(size == 0)
+        return results;
+
+    vector<BoundedReference>::const_iterator it;
+    for(it = boundedrefs.begin(); it != boundedrefs.end(); ++it) {
+		int refstart = it->location + it->offset;
+		int refend = it->location + it->offset + it->length - 1;
+		if(refstart < (signed)(start + size) && refend >= (signed)start)
+			results.push_back(*it);
+	}
+	return results;
+}
+
 
 //
 // Sets a base address for the anchors contained in the string, and updates
@@ -472,7 +523,7 @@ void ByteChunk::SetBaseAddress(unsigned int adr)
 
 
 //
-// Writes the final addresses of all label references and math stuff into the chunk.
+// Writes the final addresses of all references into the chunk.
 // Do not call until all label addresses have been computed. :-)
 //
 void ByteChunk::ResolveReferences()
@@ -503,10 +554,10 @@ void ByteChunk::ResolveReferences()
         String* chunk;
         chunk = mathrefs[i].left;
         chunk->ResolveReferences();
-        leftval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
+        leftval = chunk->ReadLong(0);
         chunk = mathrefs[i].right;
         chunk->ResolveReferences();
-        rightval = (chunk->bytes.at(3) << 24) | (chunk->bytes.at(2) << 16) | (chunk->bytes.at(1) << 8) | chunk->bytes.at(0);
+        rightval = chunk->ReadLong(0);
         
         unsigned int val;
         static_assert((-2 >> 1) == -1); // Make sure our compiler does signed right shift as arithmetic right shift (would be unusual not to)
@@ -566,6 +617,43 @@ void ByteChunk::ResolveReferences()
 
         for(int j = offset; j < offset + count; ++j)
 			bytes.at(loc + j) = (val >> (j*8)) & 255;
+	}
+
+	for(unsigned int i = 0; i < boundedrefs.size(); ++i) {
+        int loc = boundedrefs[i].location;
+  		int offset = boundedrefs[i].offset;
+  		int count = boundedrefs[i].length;
+        unsigned int start = boundedrefs[i].start;
+    
+		String* chunk = boundedrefs[i].chunk;
+		chunk->ResolveReferences();
+
+		switch(boundedrefs[i].mode) {
+		    case (BoundedExpr::none):
+				// No assertion
+				break;
+			case (BoundedExpr::assert_signed):
+				// Assert the truncated bytes are either 0x00 or 0xFF
+				// and match the sign bit of the non-truncated data
+				unsigned char sign;
+				for(unsigned int j = start+count-1; j < chunk->GetSize(); ++j) {
+				    if (j == start+count-1) { 
+						sign = chunk->bytes.at(j) & 0x80 ? 0xFF : 0x00;
+						continue;
+					}
+					if (chunk->bytes.at(j) != sign) throw Exception("Out-of-bounds signed assertion");
+				}
+				break;
+			case (BoundedExpr::assert_unsigned):
+			    // Assert the truncated bytes are all zero
+				for(unsigned int j = start+count; j < chunk->GetSize(); ++j)
+				    if (chunk->bytes.at(j) != 0) throw Exception("Out-of-bounds unsigned assertion");
+				break;
+		}
+
+		unsigned int val = chunk->ReadLong(start);
+		for(int j = offset; j < offset + count; ++j)
+		    bytes.at(loc + j) = (val >> (j*8)) & 255;
 	}
 }
 

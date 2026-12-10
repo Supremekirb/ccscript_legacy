@@ -79,6 +79,18 @@ public:
 		: location(loc), offset(off), length(len), left(l), right(r), op(op) { }
 	};
 
+	struct BoundedReference {
+	    int location;
+		int offset;
+		int length;
+		int start;
+		ByteChunk* chunk;
+		BoundedExpr::AssertionMode mode;
+
+		BoundedReference(unsigned int loc, int off, int len, int start, ByteChunk* c, BoundedExpr::AssertionMode m)
+		: location(loc), offset(off), length(len), start(start), chunk(c), mode(m) { }
+	};
+
 public:
 	ByteChunk();
 	ByteChunk(const std::string& str);
@@ -109,6 +121,8 @@ public:
 	void AddReference(unsigned int location, int offset, int length, Anchor* target);
 
 	void AddMathReference(unsigned int location, int offset, int length, ByteChunk* left, ByteChunk* right, MathExpr::MathOp op);
+
+	void AddBoundedReference(unsigned int location, int offset, int length, int start, ByteChunk* chunk, BoundedExpr::AssertionMode mode);
 	
 	void AddAnchor(Anchor* anchor);
 	void AddAnchor(int location, Anchor* anchor);
@@ -117,6 +131,7 @@ public:
 	std::vector<Reference> GetReferences() const;
 	std::vector<Anchor*> GetAnchors() const;
 	std::vector<MathReference> GetMathReferencesInRange(unsigned int start, unsigned int size) const;
+	std::vector<BoundedReference> GetBoundedReferencesInRange(unsigned int start, unsigned int size) const;
 
 	void SetBaseAddress(unsigned int adr);
 	void ResolveReferences();
@@ -178,6 +193,7 @@ private:
 	std::vector<unsigned char> bytes;
 	std::vector<Reference> refs;
 	std::vector<MathReference> mathrefs;
+	std::vector<BoundedReference> boundedrefs;
 	std::vector<Anchor*> anchors;
 
 	unsigned int pos;

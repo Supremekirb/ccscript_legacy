@@ -679,6 +679,13 @@ public:
  */
 class BoundedExpr : public Expression
 {
+public:
+    enum AssertionMode {
+        none,
+        assert_signed,
+        assert_unsigned,
+    };
+    AssertionMode mode;
 private:
 	Expression* expr;
 	int size;
@@ -688,6 +695,7 @@ public:
 		this->size = max;
 		this->index = -1;
 		this->expr = NULL;
+		this->mode = AssertionMode::none;
 	}
 	void SetSize(int n) { size = n; }
 	void SetIndex(int n) { index = n; }

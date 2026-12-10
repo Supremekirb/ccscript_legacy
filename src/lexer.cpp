@@ -330,15 +330,12 @@ symbol Lexer::LexSymbol()
 			}
 
 		case '!':
-
-			currentstype = current;
-			Next();
-			if(current != '\"') {
-				Error("string expected");
-				return errorsym;
+		    Next();
+			switch(current) {
+			case 'u': Next(); return unsignedsym;
+			case 's': Next(); return signedsym;
+			default: Error("Only 'u' and 's' are valid bounds assertion modes"); return errorsym;
 			}
-			Next();
-			return LexStringLiteral();
 
 		case '\"':
 			currentstype = ' ';

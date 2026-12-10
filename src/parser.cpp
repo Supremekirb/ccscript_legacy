@@ -353,6 +353,9 @@ Expression* Parser::boundedexpr() {
 		ex->SetIndex(last.ival);
 		expect(rightbracket);
 	}
+	
+	if(accept(signedsym)) ex->mode = BoundedExpr::assert_signed;
+	else if(accept(unsignedsym)) ex->mode = BoundedExpr::assert_unsigned;
 
 	ex->SetExpr(expression());
 

@@ -14,7 +14,7 @@ typedef enum {
 	finished = 0,
 	identifier, intliteral, stringliteral, constsym, flagsym,
 	ifsym, elsesym, menusym, defaultsym, commandsym, andsym, orsym, notsym,
-	bytesym, shortsym, longsym, romsym, romtblsym,
+	bytesym, shortsym, longsym, signedsym, unsignedsym, romsym, romtblsym,
 	leftparen, rightparen, leftbrace, rightbrace, leftbracket,
 	rightbracket, period, colon, comma, equals,
 	importsym, insertbinsym,

@@ -887,30 +887,15 @@ Value BoundedExpr::Evaluate(SymbolTable* scope, EvalContext& context, bool asboo
 	else
 		pos = size * index;
 
-	try
-	{
-		// We've specified that any out-of-range access should be filled in
-		// with zeroes, so we do a bit of bounds checking here
-		String s = expr_val.ToCodeString();
+	*value = expr_val.ToCodeString();
 
-		int over = std::max(0, pos + size - (signed)s.GetSize());
-		int valid_size = std::max(0, size - over);
-
-		if(valid_size > 0) {
-			// We really ought to make a "substring constructor" --
-			// we do this fairly often and it involves an unfortunate
-			// amount of copying.
-			*value = s.Substring(pos, valid_size);
-		}
-		for(int i = 0; i < size - valid_size; ++i)
-			value->Byte(0);
-	}
-	catch(Exception& e)
-	{
-		Error(e.GetMessage());
-	}
-
-	return Value(value);
+	// Dummy value which is the size of the final value
+	String* returnvalue = new String();
+	for(int i = 0; i < size; ++i)
+	    returnvalue->Byte(0);
+	
+	returnvalue->AddBoundedReference(0, 0, size, pos, value, mode);
+	return Value(returnvalue);
 }
 
 Value InsertBinExpr::Evaluate(SymbolTable* scope, EvalContext& context, bool asbool)
@@ -1146,6 +1131,9 @@ string BoundedExpr::ToString(const string &indent, bool s) const
 	}
 	if(index != -1) {
 		ss << "[" << index << "] ";
+	}
+	if (mode != AssertionMode::none) {
+	    ss << (mode == AssertionMode::assert_signed ? "!s " : "!u ");
 	}
 	ss << expr->ToString(indent, s);
 	return ss.str();

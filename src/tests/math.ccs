@@ -7,6 +7,7 @@
 ///         "[02 00 00 00][00 FF FF FF][FF FF FF FF]"
 ///         "[03 00 00 00][03 00 00 00][04 00 00 00][3F 00 00 00][02 00 00 00]"
 ///         "[F0 FF FF FF][00 00 00 00][FE FF FF FF][FF FF FF FF][00 00 00 80]"
+///         "[7F][00 00 00 80]"
 
 // Math on labels
 Lbl:
@@ -69,3 +70,8 @@ byte[4] TruncatedCommandWithMath(0x7F7F7F7F, 0x80808080)
 -5 / 2
 -1 >> 1
 -1 << 31
+
+// Bounds assertion
+// Again unfortunate that we don't have a way to check that expected errors are thrown
+byte !s 127
+long !s "[00 00 00 80 FF FF FF FF]"
